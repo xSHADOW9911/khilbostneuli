@@ -162,7 +162,7 @@ const byId = id => S.products.find(p => p.id === id);
 const gen = () => String(Date.now()).slice(-6);
 let cart = {}, cat = "ყველა", admin = false, dirty = false, pendingDel = null, art = null, orderNo = gen(), pickId = null;
 try { cart = JSON.parse(localStorage.getItem("cart") || "{}") || {}; } catch (e) {}
-try { admin = !window.__static && sessionStorage.getItem("adm") === "1"; } catch (e) {}
+try { admin = sessionStorage.getItem("adm") === "1"; } catch (e) {}
 const saveCart = () => { try { localStorage.setItem("cart", JSON.stringify(cart)); } catch (e) {} };
 const step = p => p.u === "kg" ? 0.5 : 1;
 const fmtQ = (p, q) => q + " " + UNIT[p.u];
@@ -170,6 +170,48 @@ const total = () => Object.entries(cart).reduce((s, [id, q]) => byId(id) ? s + b
 const items = () => Object.keys(cart).filter(id => byId(id) && !byId(id).soldout);
 async function sha(t) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
 
+const norm = t => String(t).trim().toLowerCase();
+function b64(str) { const u = new TextEncoder().encode(str); let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(bin); }
+function staticHtml() {
+  const body = "<title>" + esc(S.shop.name) + "</title>\n" + HEAD_STATIC + '<div id="app"></div>\n<script type="application/json" id="data">' +
+    JSON.stringify(S).replace(/</g, "\\u003c") + '</script>\n<script>window.__static=' + JSON.stringify(window.__static) + '</script>\n<script src="app.js"></script>\n';
+  return '<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>' + RESET + "</style></head><body>\n" + body + "</body></html>\n";
+}
+async function ghPublish(status) {
+  let tok = ""; try { tok = localStorage.getItem("ghtoken") || ""; } catch (e) {}
+  if (!tok) { tokenForm(); return; }
+  status.textContent = "ინახება…";
+  const api = "https://api.github.com/repos/" + window.__static.repo + "/contents/index.html";
+  const h = {Authorization: "Bearer " + tok, Accept: "application/vnd.github+json"};
+  try {
+    const r = await fetch(api + "?ref=main", {headers: h});
+    if (!r.ok) throw r.status;
+    const {sha} = await r.json();
+    const p = await fetch(api, {method: "PUT", headers: h, body: JSON.stringify({message: "Update shop", content: b64(staticHtml()), sha, branch: "main"})});
+    if (!p.ok) throw p.status;
+    dirty = false; status.textContent = "შენახულია. საიტზე 1-2 წუთში გამოჩნდება.";
+  } catch (e) {
+    status.textContent = e === 401 ? "ტოკენი არასწორია ან ვადა გაუვიდა. დააჭირეთ „GitHub ტოკენი“-ს." :
+      e === 403 || e === 404 ? "ტოკენს ამ საცავზე ჩაწერის უფლება არ აქვს. შეამოწმეთ „GitHub ტოკენი“." :
+      e === 409 || e === 422 ? "სცადეთ თავიდან." : "ვერ შეინახა. შეამოწმეთ ინტერნეტი.";
+  }
+}
+function tokenForm() {
+  $("modal").innerHTML = `<div class="ov"><div class="dlg"><h2>GitHub ტოკენი</h2>
+  <p>ტოკენი საჭიროა მხოლოდ იმისთვის, რომ ცვლილებები საიტზე შეინახოს. ის ინახება მხოლოდ ამ ბრაუზერში.</p>
+  <ol style="padding-left:1.2rem;margin:.4rem 0"><li>გახსენით github.com/settings/personal-access-tokens/new</li>
+  <li>„Token name“: khil-bostani. „Expiration“: აირჩიეთ ვადა (მაგ. 1 წელი).</li>
+  <li>„Repository access“: „Only select repositories“ და აირჩიეთ ${esc(window.__static ? window.__static.repo.split("/")[1] : "")}.</li>
+  <li>„Permissions“, „Repository permissions“, „Contents“: აირჩიეთ „Read and write“.</li>
+  <li>დააჭირეთ „Generate token“, დააკოპირეთ და ჩასვით აქ.</li></ol>
+  <label for="t-k">ტოკენი</label><input id="t-k" type="password" autocomplete="off">
+  <p class="err" id="err"></p>
+  <div class="btns"><button class="btn main" id="t-ok" type="button">შენახვა</button><button class="btn" id="t-no" type="button">გაუქმება</button></div></div></div>`;
+  $("t-no").onclick = () => $("modal").innerHTML = "";
+  $("t-ok").onclick = () => { const v = $("t-k").value.trim(); if (v.length < 20) { $("err").textContent = "ტოკენი არასწორია."; return; }
+    try { localStorage.setItem("ghtoken", v); } catch (e) { $("err").textContent = "ბრაუზერი ტოკენის შენახვას არ იძლევა."; return; }
+    $("modal").innerHTML = ""; publish(); };
+}
 /* ---------- publishing ---------- */
 function shell() {
   const body = "<title>" + esc(S.shop.name) + "</title>\n" + HEAD_STATIC + '<div id="app"></div>\n<script type="application/json" id="data">' +
@@ -178,6 +220,7 @@ function shell() {
 }
 async function publish() {
   const status = $("pubmsg");
+  if (window.__static) return ghPublish(status);
   if (!art) { status.textContent = "შენახვა ამ ხედში მიუწვდომელია. გახსენით გვერდი საკუთარი Claude ანგარიშით."; return; }
   status.textContent = "ქვეყნდება…";
   try { await art.publish(shell()); status.textContent = "გამოქვეყნდა"; dirty = false; }
@@ -240,7 +283,7 @@ function build() {
   $("q").addEventListener("input", renderGrid);
   $("lines").addEventListener("click", onGrid);
   $("adminbar").addEventListener("click", e => { const a = e.target.closest("[data-a]"); if (!a) return;
-    ({add: () => productForm(), set: settingsForm, pub: publish, out: logout})[a.dataset.a](); });
+    ({add: () => productForm(), set: settingsForm, pub: publish, out: logout, tok: tokenForm})[a.dataset.a](); });
   $("admopen").onclick = $("admtop").onclick = () => admin ? logout() : loginForm();
   $("pick").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f || !pickId) return;
     try { const p = byId(pickId); p.img = await compress(f); touch(); } catch (x) { alert_("ფოტო ვერ ჩაიტვირთა. სცადეთ JPG ან PNG."); } };
@@ -265,7 +308,7 @@ function onGrid(e) {
   else if (a === "del") { if (pendingDel === id) { S.products = S.products.filter(p => p.id !== id); delete cart[id]; pendingDel = null; saveCart(); touch(); }
     else { pendingDel = id; renderGrid(); } }
 }
-function renderHead() { if (window.__static) { $("admtop").hidden = true; $("admopen").hidden = true; } const pr = $("promo"); pr.textContent = S.shop.promo || ""; pr.hidden = !S.shop.promo; $("wa").href = "https://wa.me/" + S.shop.phone; $("h1").textContent = S.shop.name; $("tag").textContent = S.shop.tagline; $("foot").textContent = S.shop.note; document.title = S.shop.name; $("admopen").textContent = $("admtop").textContent = admin ? "ადმინისტრატორიდან გასვლა" : "ადმინისტრატორი"; }
+function renderHead() { const pr = $("promo"); pr.textContent = S.shop.promo || ""; pr.hidden = !S.shop.promo; $("wa").href = "https://wa.me/" + S.shop.phone; $("h1").textContent = S.shop.name; $("tag").textContent = S.shop.tagline; $("foot").textContent = S.shop.note; document.title = S.shop.name; $("admopen").textContent = $("admtop").textContent = admin ? "ადმინისტრატორიდან გასვლა" : "ადმინისტრატორი"; }
 function renderTabs() {
   const cats = ["ყველა", ...new Set(S.products.map(p => p.cat).filter(Boolean))]; if (!cats.includes(cat)) cat = "ყველა";
   $("tabs").innerHTML = cats.map(c => `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join("");
@@ -336,7 +379,7 @@ function loginForm() {
   <p class="err" id="err"></p>
   <div class="btns"><button class="btn main" id="l-ok" type="button">შესვლა</button><button class="btn" id="l-no" type="button">გაუქმება</button></div></div></div>`;
   $("l-no").onclick = () => $("modal").innerHTML = "";
-  const go = async () => { const h = await sha(S.shop.salt + $("l-p").value);
+  const go = async () => { const h = await sha(S.shop.salt + norm($("l-p").value));
     if (h === S.shop.pwHash) { admin = true; try { sessionStorage.setItem("adm", "1"); } catch (e) {} $("modal").innerHTML = ""; renderAdmin(); renderAll(); }
     else { $("err").textContent = "პაროლი არასწორია."; $("l-p").value = ""; } };
   $("l-ok").onclick = go; $("l-p").addEventListener("keydown", e => { if (e.key === "Enter") go(); }); $("l-p").focus();
@@ -344,7 +387,7 @@ function loginForm() {
 function logout() { admin = false; try { sessionStorage.removeItem("adm"); } catch (e) {} renderAdmin(); renderAll(); }
 function renderAdmin() {
   const bar = $("adminbar"); if (!admin) { bar.innerHTML = ""; return; }
-  bar.innerHTML = `<div class="adm"><strong>ადმინისტრატორი</strong><button class="btn" data-a="add" type="button">+ პროდუქტი</button><button class="btn" data-a="set" type="button">პარამეტრები</button><button class="btn" data-a="out" type="button">გასვლა</button><span class="spacer"></span><span id="pubmsg">${dirty ? "გამოუქვეყნებელი ცვლილებებია" : ""}</span><button class="btn main" data-a="pub" type="button">გამოქვეყნება</button><small>ცვლილებები მხოლოდ თქვენთვის ჩანს, სანამ „გამოქვეყნებას“ არ დააჭერთ.</small></div>`;
+  bar.innerHTML = `<div class="adm"><strong>ადმინისტრატორი</strong><button class="btn" data-a="add" type="button">+ პროდუქტი</button><button class="btn" data-a="set" type="button">პარამეტრები</button><button class="btn" data-a="out" type="button">გასვლა</button>${window.__static ? '<button class="btn" data-a="tok" type="button">GitHub ტოკენი</button>' : ""}<span class="spacer"></span><span id="pubmsg">${dirty ? "გამოუქვეყნებელი ცვლილებებია" : ""}</span><button class="btn main" data-a="pub" type="button">გამოქვეყნება</button><small>ცვლილებები მხოლოდ თქვენთვის ჩანს, სანამ „გამოქვეყნებას“ არ დააჭერთ.</small></div>`;
 }
 function compress(file) {
   return new Promise((res, rej) => { const img = new Image(), u = URL.createObjectURL(file);
@@ -403,7 +446,7 @@ function settingsForm() {
     if (!$("s-n").value.trim()) { $("err").textContent = "ჩაწერეთ მაღაზიის სახელი."; return; }
     const w = $("s-w").value; if (w && w.length < 8) { $("err").textContent = "პაროლი მინიმუმ 8 სიმბოლო უნდა იყოს."; return; }
     let salt = s.salt, pwHash = s.pwHash;
-    if (w) { salt = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join(""); pwHash = await sha(salt + w); }
+    if (w) { salt = Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, "0")).join(""); pwHash = await sha(salt + norm(w)); }
     S.shop = {name: $("s-n").value.trim(), tagline: $("s-t").value.trim(), promo: $("s-a").value.trim(), phone: ph, email: $("s-e").value.trim(), bank: $("s-b").value.trim(), holder: $("s-h").value.trim(), iban: $("s-i").value.replace(/\s/g, "").toUpperCase(), note: $("s-o").value.trim(), salt, pwHash};
     $("modal").innerHTML = ""; touch();
   };
