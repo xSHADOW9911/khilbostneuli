@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const RESET = ':root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}';
-const HEAD_STATIC = '<meta name="claude:viewport-fit-sides" content="cover">\n<meta name="claude:search" content="ხილბოსტნეულის ონლაინ მაღაზია ქართულ ენაზე. მომხმარებელი ირჩევს ხილსა და ბოსტნეულს, ავსებს მისამართს, შეკვეთა მიდის WhatsApp-ით, გადახდისთვის ჩანს ანგარიშის ნომერი. მფლობელს აქვს პაროლით დაცული ადმინისტრატორის რეჟიმი პროდუქტების, ფოტოებისა და ფასების სამართავად. Fruit and vegetable shop with admin panel.">\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;700;800&display=swap">\n';
+const HEAD_STATIC = '<meta name="claude:viewport-fit-sides" content="cover">\n<meta name="claude:search" content="ხილბოსტნეულის ონლაინ მაღაზია ქართულ ენაზე. მომხმარებელი ირჩევს ხილსა და ბოსტნეულს, ავსებს მისამართს, შეკვეთა მიდის WhatsApp-ით, გადახდისთვის ჩანს ანგარიშის ნომერი. მფლობელს აქვს პაროლით დაცული ადმინისტრატორის რეჟიმი პროდუქტების, ფოტოებისა და ფასების სამართავად. Fruit and vegetable shop with admin panel.">\n<meta name="description" content="ხილბოსტნეულის ონლაინ მაღაზია: აირჩიეთ ხილი და ბოსტნეული, გააგზავნეთ შეკვეთა WhatsApp-ით და გადაიხადეთ ნაღდით ან გადარიცხვით.">\n<meta property="og:type" content="website">\n<meta property="og:title" content="ხილ-ბოსტანი">\n<meta property="og:description" content="ხილბოსტნეულის ონლაინ მაღაზია: აირჩიეთ ხილი და ბოსტნეული, გააგზავნეთ შეკვეთა WhatsApp-ით და გადაიხადეთ ნაღდით ან გადარიცხვით.">\n<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;700;800&display=swap">\n';
 
 const CSS = `
 :root{--bg:#d8efa6;--surface:#fff;--fg:#14261a;--muted:#5b6b5f;--line:#dbe4d6;--leaf:#1e8a42;--leaf-fg:#fff;--ink:#0b4a23;--sun:#ffd23f;--sun-fg:#1d3a0e;--tomato:#c93d25;--soft:#e6f3cf;--warn:#fff1c2;--warn-fg:#5a4300;--shadow:0 1px 2px rgba(15,59,34,.06),0 8px 24px rgba(15,59,34,.07);
@@ -75,6 +75,7 @@ label.chk{margin-top:.8rem}
 .copy{margin-top:.5rem;width:100%}
 .bar{position:fixed;left:0;right:0;bottom:0;display:none;padding:.8rem max(16px,env(safe-area-inset-right,0px)) calc(.8rem + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));background:var(--leaf);color:var(--leaf-fg);text-decoration:none;font-weight:800;justify-content:space-between;z-index:5}
 @media(max-width:860px){.bar.on{display:flex}}
+body.incart .bar,body.typing .bar{display:none!important}
 footer{margin-top:2.5rem;background:var(--ink);color:rgba(255,255,255,.88);border-radius:20px;padding:1.1rem 1.3rem;font-size:.85rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:space-between;align-items:center}
 .lnk{background:none;border:0;color:#ffd23f;text-decoration:underline;cursor:pointer;padding:0}
 .adm{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;background:var(--warn);color:var(--warn-fg);margin:0 calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding:.6rem max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line)}
@@ -280,6 +281,9 @@ function build() {
     navigator.clipboard.writeText(message()).then(() => b.textContent = "დაკოპირდა", () => b.textContent = "მონიშნეთ და დააკოპირეთ ხელით");
     setTimeout(() => b.textContent = "შეკვეთის ტექსტის კოპირება", 2500); };
   $("grid").addEventListener("click", onGrid);
+  try { new IntersectionObserver(es => document.body.classList.toggle("incart", es[0].isIntersecting), {threshold: 0.12}).observe($("cart")); } catch (e) {}
+  document.addEventListener("focusin", e => { if (e.target.matches("input,textarea,select")) document.body.classList.add("typing"); });
+  document.addEventListener("focusout", () => document.body.classList.remove("typing"));
   $("q").addEventListener("input", renderGrid);
   $("lines").addEventListener("click", onGrid);
   $("adminbar").addEventListener("click", e => { const a = e.target.closest("[data-a]"); if (!a) return;

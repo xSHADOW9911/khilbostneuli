@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://xshadow9911.github.io/khilbostneuli/sitemap.xml
